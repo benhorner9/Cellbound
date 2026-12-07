@@ -128,6 +128,16 @@ function applyTick(m) {
     if (stopped || Math.abs(player.px - m.x) + Math.abs(player.py - m.y) > 3) { player.px = m.x; player.py = m.y; }
     player.x = m.x; player.y = m.y; player.path = m.path.map((p) => p.slice());
   }
+  // Older world deployments report HP only. Only compare consecutive visible
+  // samples; entering view, joining and disappearing are not damage events.
+  const legacyHits = !Array.isArray(m.hits);
+  if (legacyHits && net.previousHp !== undefined && m.hp < net.previousHp)
+    splat(m.x, m.y, net.previousHp - m.hp, true, false);
+  net.previousHp = m.hp;
+  if (!legacyHits) {
+    const receivedAt = performance.now();
+    for (const hit of m.hits) splats.push({ ...hit, t: receivedAt });
+  }
   const healthChanged = player.hp !== m.hp || net.maxHp !== m.maxHp;
   player.hp = m.hp;
   net.maxHp = m.maxHp;
@@ -151,10 +161,15 @@ function applyTick(m) {
   // Permanent creatures keep their index; summoned ones (the Vigil Sisters, hexmotes, crawlers) are rebuilt from the view.
   const base = net.base === undefined ? (net.base = monsters.filter((mo) => !mo.temp).length) : net.base, temps = {};
   m.view.monsters.forEach((v) => {
+    if (legacyHits) {
+      const old = net.previousMonsters?.get(v.i);
+      if (old && old.type === v.type && v.hp < old.hp) splat(v.x, v.y, old.hp - v.hp, false, false);
+    }
     let mo = monsters[v.i];
     if (v.i >= base) { mo = net.temps && net.temps[v.i]; if (!mo || mo.type !== v.type) { if (!MONSTERS[v.type]) return; mo = addMonster(v.type, v.x, v.y, true); monsters.pop(); } temps[v.i] = mo; }
     if (!mo) return; seen.add(v.i); if (mo.dead) { mo.px = v.x; mo.py = v.y; } if (v.hp < mo.hp) mo.hitAt = performance.now(); if (v.shot && v.shot !== mo.shotN) { mo.shotN = v.shot; mo.shotAt = performance.now(); } Object.assign(mo, { x: v.x, y: v.y, hp: v.hp, dead: false, guardUntil: v.guard ? tick + 2 : 0 });
   });
+  net.previousMonsters = legacyHits ? new Map(m.view.monsters.map(v => [v.i, v])) : null;
   net.temps = temps; monsters.length = base; Object.keys(temps).map(Number).sort((a, b) => a - b).forEach((i) => monsters.push(temps[i]));
   monsters.forEach((mo, i) => { if (i < base && !seen.has(i) && !mo.dead && cheb(mo.x, mo.y, m.x, m.y) <= 15) { mo.dead = true; mo.diedAt = performance.now(); } });
   groundItems.length = 0; m.view.ground.forEach((g) => groundItems.push({ kind: 'ground', id: g.id, qty: g.qty, x: g.x, y: g.y, expires: Infinity }));
