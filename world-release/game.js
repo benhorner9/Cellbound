@@ -2195,7 +2195,11 @@ function frame(t) {
 let statusHtml = '';
 function updateStatus() {
   let h = ''; const c = player.combat, a = player.action;
-  if (c && !c.dead) h = `Fighting <span class="hn">${esc(c.def.name)}</span><span class="tb"><i style="width:${Math.round(100 * c.hp / c.def.hp)}%"></i></span>`;
+  const onlineNode = typeof mireholtNet !== 'undefined' && mireholtNet.on && mireholtNet.gatherNode;
+  if (onlineNode) {
+    const d = NODES[onlineNode.type];
+    h = `${{ woodcutting: 'Chopping', mining: 'Mining', fishing: 'Fishing' }[d.skill]} <span class="hn">${esc(d.name)}</span>`;
+  } else if (c && !c.dead) h = `Fighting <span class="hn">${esc(c.def.name)}</span><span class="tb"><i style="width:${Math.round(100 * c.hp / c.def.hp)}%"></i></span>`;
   else if (a && a.type === 'gather') h = `${{ woodcutting: 'Chopping', mining: 'Mining', fishing: 'Fishing' }[NODES[a.node.type].skill]} <span class="hn">${NODES[a.node.type].name}</span>`;
   else if (a && a.type === 'craft') h = `${{ cook: 'Cooking', smelt: 'Smelting', smith: 'Smithing' }[a.mode]} <span class="hn">${ITEMS[a.r.out].name}</span>`;
   if (typeof atVigil === 'function' && atVigil(player.x, player.y)) { const v = player.vigil || { slain: {} }; h = `🕯️ Vigil ${SISTERS.map((k) => `<span style="opacity:${v.slain[k] ? 1 : 0.45}">${v.slain[k] ? '✓' : '○'} ${MONSTERS[k].name.split(' ')[0]}</span>`).join(' ')}${h ? ' · ' + h : ''}`; }
