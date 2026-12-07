@@ -89,3 +89,17 @@ jobs:
           for entry in / /game/; do
             curl -fsSL --max-time 25 "https://playcellbound.com${entry}?verify=$GITHUB_SHA" | cmp dist-entry/index.html -
           done
+      - name: Verify the live world accepts the website origin
+        run: |
+          node --input-type=commonjs <<'JS'
+          const https = require('node:https');
+          const { randomBytes } = require('node:crypto');
+          const request = https.get('https://mireholt-server.benhorner9.workers.dev/ws', {
+            headers: { Origin: 'https://playcellbound.com', Upgrade: 'websocket', Connection: 'Upgrade',
+              'Sec-WebSocket-Key': randomBytes(16).toString('base64'), 'Sec-WebSocket-Version': '13' }
+          });
+          request.setTimeout(15000, () => request.destroy(new Error('World connection timed out')));
+          request.on('upgrade', (res, socket) => { console.log('World accepted the live domain:', res.statusCode); socket.destroy(); });
+          request.on('response', res => { console.error('World refused the live domain:', res.statusCode); res.resume(); process.exitCode = 1; });
+          request.on('error', error => { console.error(error.message); process.exitCode = 1; });
+          JS
