@@ -64,7 +64,7 @@ jobs:
   browser:
     name: Complete ${{ matrix.engine }} browser regressions
     needs: preflight
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -94,7 +94,28 @@ jobs:
       - name: Install browser and system dependencies
         run: npx playwright install --with-deps ${{ matrix.engine }}
 
+      - name: Exercise the published world at both entry points
+        if: hashFiles('world-release/index.html') != ''
+        run: |
+          node tools/build-cellbound-world.cjs
+          node tools/test-world-site.cjs ${{ matrix.engine }}
+
+      - name: Identify legacy game changes
+        id: legacy
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -z "$BASE_SHA" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          git diff --name-only "$BASE_SHA" HEAD > "$RUNNER_TEMP/changed-files"
+          if grep -Ev '^(world-release/|tools/(build-cellbound-world\.cjs|cellbound-world-files\.json|test-world-site\.cjs)$|\.github/workflows/(deploy-live|validate)\.yml$)' "$RUNNER_TEMP/changed-files"; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Run complete browser regressions
+        if: steps.legacy.outputs.run == 'true'
         env:
           CELLBOUND_TEST_ENGINE: ${{ matrix.engine }}
         run: npm run test:browser

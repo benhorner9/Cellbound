@@ -1,0 +1,32 @@
+{
+  "commit": "e3771a7b86802f2851bbad1caf17054ae0646776",
+  "files": {
+    "index.html": "c57711390caa2c2564f605b57f5bd233f3dad1a9",
+    "data.js": "8e9f4b6bcd56bb5a722f32e0e58754220f6631bf",
+    "core.js": "429d5d17ced3bbc62a69f7b97f623ff08b6a59f2",
+    "loot.js": "a744b5e8de34ca71ad726e6a1f5611effd3a873b",
+    "dialogue.js": "1c4d9a4b73350ec91f47fbca8252be2e758610e3",
+    "auto.js": "a037fcd2180e3978ed24b4a10e0b5f990af64ebf",
+    "goals.js": "5797f67fdea5939ab98eeb03369abb19f24fdf8f",
+    "extras.js": "eff5ca9cd1e7bdd663ea38f60aef16bf3a592b2d",
+    "vigil.js": "0189544a32f7d47511391a96279a4e3f6ea7a69d",
+    "varkh.js": "d7b3b35945f540c8c8df1641a7b6da5e2c6777df",
+    "thornwood.js": "b7d7d22f2c8081b7012ee7426f6e24bcb6a00d24",
+    "questkit.js": "e2b93157f1dcbd5493b25ac532b161efc9199240",
+    "deeds.js": "8db88852f1135c6d35c15a3fdeb4655859171259",
+    "lore.js": "8e920db8f81abed80e46e82e7b46ff3bc74d3607",
+    "pact.js": "becdc427535a066528104cdd36ddaac03c05f1b1",
+    "anim.js": "eae3f56886945f6ff4cac995da76ace3a47039e3",
+    "scenery.js": "f3a0581a772e8c958192095e0dc18c87f23e1c3b",
+    "ruins.js": "9849d38f5ae07b355f122dd3fb989d50c2441243",
+    "game.js": "670dca7d9f5da1b3203c1c901b98f9226ba47a7c",
+    "net.js": "b426e2a8e2a3a760a21bd55c1c056320ecc6547c",
+    "audio.js": "27a6c035a99653adbbd895a1662c12de8be95e61",
+    "cloudsave.js": "54a6066fdd56beefc8639d12c682047794dc0fb9",
+    "login.js": "fbb0ff8113e8147e56edf9e1899365f81dfdb37a",
+    "render3d.js": "0f14cceb2033fa0df53b770772fc0df8fb0b77b9",
+    "vendor/three/three.module.js": "4dc5bcedc5dc72dabb37a3da0a98bbaa05321a8a",
+    "vendor/three/three.core.js": "0ee9b6d588348c3177b91d6093cfe8b167778db8",
+    "vendor/three/LICENSE": "8ada2a5f982916b0ba4b7a0aa7de347587e745d7"
+  }
+}
