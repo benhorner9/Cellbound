@@ -6,13 +6,16 @@ const release = process.env.GITHUB_SHA;
 if (!/^[a-f0-9]{40}$/.test(release)) throw new Error('Expected a Git commit SHA');
 const prefix = '/game/releases/' + release + '/';
 const verifyLive = process.argv.includes('--verify-live');
-const origin = verifyLive ? 'https://playcellbound.com' + prefix : 'https://mireholt.benhorner9.workers.dev/';
+async function readAsset(name) {
+  if (!verifyLive) return fs.readFile(path.join('world-release', name));
+  const response = await fetch('https://playcellbound.com' + prefix + name, { signal: AbortSignal.timeout(30000) });
+  if (!response.ok) throw new Error(name + ': HTTP ' + response.status);
+  return Buffer.from(await response.arrayBuffer());
+}
 
 async function build() {
   for (const [name, expected] of Object.entries(manifest.files)) {
-    const response = await fetch(origin + name + '?release=' + manifest.commit, { signal: AbortSignal.timeout(30000) });
-    if (!response.ok) throw new Error(name + ': HTTP ' + response.status);
-    const bytes = Buffer.from(await response.arrayBuffer());
+    const bytes = await readAsset(name);
     const digest = createHash('sha1').update('blob ' + bytes.length + '\0').update(bytes).digest('hex');
     if (digest !== expected) throw new Error(name + ' differs from the approved source');
     if (verifyLive) continue;
