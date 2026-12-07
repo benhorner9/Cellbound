@@ -119,14 +119,33 @@ function onPredictedRoute(m) {
 }
 function applyTick(m) {
   tick = m.tick;
-  if (!onPredictedRoute(m)) {
+  // Once the server confirms the action, settle on its tile. A fractional
+  // draw position with an empty path never advances and hides all tool poses.
+  const pendingWalk = pred.tiles && typeof m.ack === 'number' && m.ack < pred.seq;
+  const stopped = !m.path.length && !pendingWalk;
+  if ((stopped && m.act) || !onPredictedRoute(m)) {
     pred.tiles = null;
-    if (Math.abs(player.px - m.x) + Math.abs(player.py - m.y) > 3) { player.px = m.x; player.py = m.y; }
+    if (stopped || Math.abs(player.px - m.x) + Math.abs(player.py - m.y) > 3) { player.px = m.x; player.py = m.y; }
     player.x = m.x; player.y = m.y; player.path = m.path.map((p) => p.slice());
   }
+  const healthChanged = player.hp !== m.hp || net.maxHp !== m.maxHp;
   player.hp = m.hp;
-  net.anim = m.anim; const nowP = performance.now();
-  if (m.anim && m.anim.kind !== 'eat') player.swing = nowP - m.swingAge;
+  net.maxHp = m.maxHp;
+  const nowP = performance.now(), previous = net.anim;
+  net.anim = m.anim;
+  if (m.act === 'gather' && m.anim && m.anim.at) {
+    const [x, y] = m.anim.at;
+    if (!previous || previous.kind !== m.anim.kind || !net.gatherNode ||
+        net.gatherNode.x !== x || net.gatherNode.y !== y) {
+      net.gatherNode = nodes.find(n => n.x === x && n.y === y);
+      // Wind up on the first confirmed frame and let animation frames run
+      // the stroke continuously through subsequent network snapshots.
+      player.swing = nowP + (ANIMS[m.anim.kind]?.impact || 0) * m.anim.cycle;
+    }
+  } else {
+    net.gatherNode = null;
+    if (m.anim && m.anim.kind !== 'eat') player.swing = nowP - m.swingAge;
+  }
   if (m.ateAge < 900) player.ateAt = nowP - m.ateAge;
   const seen = new Set();
   // Permanent creatures keep their index; summoned ones (the Vigil Sisters, hexmotes, crawlers) are rebuilt from the view.
@@ -142,7 +161,7 @@ function applyTick(m) {
   hazards.length = 0; m.view.hazards.forEach((h) => hazards.push({ tiles: h.tiles, at: h.at, element: h.element, color: HAZARD_COLOUR[h.element] || '255,90,40', dmg: [0, 0] }));
   const dep = new Set(m.view.depleted.map(([x, y]) => x + ',' + y));
   nodes.forEach((n) => (n.depletedUntil = dep.has(n.x + ',' + n.y) ? tick + 2 : 0));
-  dirty.skills = true;
+  if (healthChanged) dirty.skills = true;
 }
 // Settings and appearance are changed by game.js directly on `player`; send any change to the server.
 function syncChoices() {
@@ -183,7 +202,7 @@ function enterOnlineMode() {
   targetEntity = (e) => {
     intent({ type: 'act', x: e.x, y: e.y });
     if (e.kind === 'ground') predictWalk((x, y) => x === e.x && y === e.y);
-    else if (!adjacent(player.x, player.y, e.x, e.y)) predictWalk((x, y) => adjacent(x, y, e.x, e.y));
+    else predictWalk((x, y) => adjacent(x, y, e.x, e.y));
     return true;
   };
   eat = (i) => i >= 0 && intent({ type: 'eat', slot: i });
