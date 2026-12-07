@@ -2,11 +2,11 @@ name: Deploy Cellbound Production
 on:
   push:
     branches:
-      - publish/episode-one-20261018
+      - publish/cellbound-world
   workflow_dispatch:
     inputs:
       confirm_release:
-        description: 'Enter RELEASE_EPISODE_ONE to approve publishing the public site and /game/'
+        description: 'Enter RELEASE_CELLBOUND_WORLD to approve publishing the public site and /game/'
         required: true
         type: string
 permissions:
@@ -18,8 +18,8 @@ jobs:
   build-and-deploy:
     name: Publish public website and isolated game
     if: >-
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.confirm_release == 'RELEASE_EPISODE_ONE')
-      || (github.event_name == 'push' && github.ref == 'refs/heads/publish/episode-one-20261018')
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.confirm_release == 'RELEASE_CELLBOUND_WORLD')
+      || (github.event_name == 'push' && github.ref == 'refs/heads/publish/cellbound-world')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -37,36 +37,8 @@ jobs:
           test -n "$approved"
           test "$GITHUB_SHA" = "$approved"
           echo "Publishing approved main commit $approved"
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-      - name: Install pinned dependencies
-        run: npm ci --ignore-scripts
-      - name: Build the public website
-        run: npm run build:site
-      - name: Build the production game with existing production account storage
-        run: npm run build
-      - name: Check both release bundles and production backend isolation
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -f dist-site/index.html
-          test -f dist-site/website-v1.css
-          test -f dist/index.html
-          test -f dist/guild.html
-          test -f dist/auth.js
-          test -f dist/guild-v4.js
-          grep -F 'href="./game/"' dist-site/index.html
-          grep -F 'jvydqeikdpelmtloulnd.supabase.co' dist/auth.js
-          grep -F 'jvydqeikdpelmtloulnd.supabase.co' dist/guild-v4.js
-          ! grep -R -l -F 'zrvehixcthljiktcctne.supabase.co' dist/ dist-site/
-          ! grep -F 'https://zrvehixcthljiktcctne.supabase.co/functions/v1/episode-opening' dist/guild.html
-          grep -F 'window.CELLBOUND_SECURE_SAVES=false' dist/guild.html
-          grep -F "BETA_PLAYABLE_CLASSES=Object.freeze(['Warrior','Paladin','Hunter','Rogue','Mage'])" dist/guild-v4.js
-          ! grep -F 'guild.html' dist-site/index.html
-          node tools/check-public-copy.cjs
-          node tools/audit-runtime-copy.cjs
-          node -e "const fs=require('fs');fs.writeFileSync('dist/build-meta.json',JSON.stringify({commit:process.env.GITHUB_SHA,branch:'main',deployedAt:new Date().toISOString(),channel:'production'},null,2))"
+      - name: Assemble and verify the pinned Cellbound game
+        run: node tools/build-cellbound-world.cjs
       - name: Verify website is reachable before transfer
         shell: bash
         run: |
@@ -77,7 +49,7 @@ jobs:
             echo 'WordPress detected on production host. Refusing to overwrite its document root.' >&2
             exit 1
           fi
-      - name: Deploy game to /game/ (website root left alone)
+      - name: Upload the versioned browser files
         uses: SamKirkland/FTP-Deploy-Action@v4.3.6
         with:
           server: ${{ secrets.FTP_SERVER }}
@@ -85,25 +57,23 @@ jobs:
           password: ${{ secrets.FTP_PASSWORD }}
           protocol: ftps
           port: ${{ secrets.FTP_PORT || 21 }}
+          local-dir: ./dist-assets/
+          server-dir: ./game/releases/${{ github.sha }}/
+          state-name: .world-assets.json
+      - name: Verify every published asset before switching the homepage
+        run: node tools/build-cellbound-world.cjs --verify-live
+      - name: Publish the game entrance
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.6
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          port: ${{ secrets.FTP_PORT || 21 }}
+          local-dir: ./dist-entry/
           server-dir: ./game/
-          local-dir: ./dist/
-          state-name: .ftp-deploy-game-sync-state.json
-          log-level: standard
-      - name: Check game build identity over HTTPS
-        shell: bash
-        run: |
-          set -euo pipefail
-          for i in $(seq 1 12); do
-            if curl --fail --silent --show-error --location --max-time 20 "https://playcellbound.com/game/build-meta.json?verify=$GITHUB_SHA" -o /tmp/prod-build.json \
-              && node -e "const x=require('/tmp/prod-build.json');if(x.commit!==process.env.GITHUB_SHA||x.channel!=='production')process.exit(1)"; then
-              break
-            fi
-            sleep 5
-          done
-          node -e "const x=require('/tmp/prod-build.json');if(x.commit!==process.env.GITHUB_SHA)process.exit(1)"
-          curl --fail --silent --show-error --location --max-time 20 "https://playcellbound.com/game/index.html?verify=$GITHUB_SHA" -o /tmp/prod-game.html
-          grep -F 'auth.js' /tmp/prod-game.html
-      - name: Publish refreshed public website (after verified game)
+          state-name: .world-game-entry.json
+      - name: Publish the new homepage
         uses: SamKirkland/FTP-Deploy-Action@v4.3.6
         with:
           server: ${{ secrets.FTP_SERVER }}
@@ -111,17 +81,11 @@ jobs:
           password: ${{ secrets.FTP_PASSWORD }}
           protocol: ftps
           port: ${{ secrets.FTP_PORT || 21 }}
+          local-dir: ./dist-entry/
           server-dir: ./
-          local-dir: ./dist-site/
-          state-name: .ftp-deploy-site-sync-state.json
-          log-level: standard
-      - name: Smoke check public website and live game
-        shell: bash
+          state-name: .world-home-entry.json
+      - name: Verify both game entrances
         run: |
-          set -euo pipefail
-          curl --fail --silent --show-error --location --max-time 20 "https://playcellbound.com/?release=$GITHUB_SHA" -o /tmp/prod-site.html
-          grep -F 'Episode 1' /tmp/prod-site.html
-          grep -F 'href="./game/"' /tmp/prod-site.html
-          curl --fail --silent --show-error --location --max-time 20 "https://playcellbound.com/game/guild.html?verify=$GITHUB_SHA" -o /tmp/prod-guild.html
-          grep -F 'CELLBOUND_SECURE_SAVES=false' /tmp/prod-guild.html
-          echo "Production site and game verified at $GITHUB_SHA"
+          for entry in / /game/; do
+            curl -fsSL --max-time 25 "https://playcellbound.com${entry}?verify=$GITHUB_SHA" | cmp dist-entry/index.html -
+          done
